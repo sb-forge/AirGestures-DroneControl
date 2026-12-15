@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="sq.rogue.rosettadrone.permission.WRIST_PREVIEW" />
+
+
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
+    <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
+
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+
+    <!-- Finding the band by its advertised name; no location is derived from scans. -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- The Meta sign-in and the band claim (Meta's servers). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Keeping the band connected in the background. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Companion device link: background running and a wake-up when the band appears. -->
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
+    <uses-permission android:name="android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE" />
+    <!-- During calls: whether the phone rings or is in a call, and answering / ending it. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <!-- A buzz on a profile switch, when that's on. -->
+    <!-- The brightness dial. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- The apps a gesture can open: anything with a launcher icon. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- The home screen, so leaving an app with its own profile switches back. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <!-- The 896 Store, so a new release can be updated through it. -->
+        <package android:name="dev.kb896.store" />
+    </queries>
+
+    <application
+        android:label="${appLabel}"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
+        android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Long-pressing one of the Quick Settings tiles opens the app. -->
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".GesturesActivity" android:exported="false" />
+        <activity android:name=".ProfileActivity" android:exported="false" />
+        <activity android:name=".BandProfilesActivity" android:exported="false" />
+        <activity android:name=".BandControlActivity" android:exported="false" />
+        <activity android:name=".CallsActivity" android:exported="false" />
+        <activity android:name=".HandwritingActivity" android:exported="false" />
+        <activity android:name=".GestureActivity" android:exported="false" />
+        <activity android:name=".DragsActivity" android:exported="false" />
+        <activity android:name=".PalmCalibrationActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
+        <activity android:name=".TeachDragsActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
+        <activity android:name=".DrawingsActivity" android:exported="false" />
+        <activity android:name=".TeachDrawingActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
+        <activity android:name=".PracticeActivity" android:exported="false" />
+        <activity android:name=".SequenceActivity" android:exported="false" />
+        <activity android:name=".HomeDevicesActivity" android:exported="false" />
+
+        <receiver
+            android:name=".SequenceRunner"
+            android:exported="false" />
+
+        <!-- An app saying it is in front (its own profile) or left; see ProfileReceiver. -->
+        <receiver
+            android:name=".ProfileReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.kb896.airgestures.SET_PROFILE" />
+            </intent-filter>
+        </receiver>
+        <activity android:name=".SetupActivity" android:exported="false" />
+        <activity android:name=".FirmwareActivity" android:exported="false" />
+        <activity android:name=".PersonalWordsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".CreditsActivity" android:exported="false" />
+        <activity android:name=".LicensesActivity" android:exported="false" />
+        <activity android:name=".ActivityLogActivity" android:exported="false" />
+        <!-- The widget's profile picker: a sheet over the home screen, never in recents. -->
+        <activity
+            android:name=".ProfilePickerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
+            android:name=".MetaSignIn"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize" />
+
+        <receiver
+            android:name=".BandWidget"
+            android:exported="false"
+            android:label="@string/tile_band">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/band_widget" />
+        </receiver>
+
+        <service
+            android:name=".BandTile"
+            android:exported="true"
+            android:icon="@drawable/ic_power"
+            android:label="@string/tile_band"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+            <!-- Active: the app tells the tile to refresh when the band changes. -->
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <service
+            android:name=".ControlsTile"
+            android:exported="true"
+            android:icon="@drawable/ic_hand"
+            android:label="@string/tile_controls"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+            <!-- Active: the app tells the tile to refresh when the band changes. -->
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <receiver
+            android:name=".RestartReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".BandService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <service
+            android:name=".TouchService"
+            android:exported="false"
+            android:label="${appLabel} screen gestures"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/touch_service" />
+        </service>
+
+        <service
+            android:name=".WriteService"
+            android:exported="false"
+            android:label="${appLabel} handwriting in text fields"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/write_service" />
+        </service>
+
+        <service
+            android:name=".NavigateService"
+            android:exported="false"
+            android:label="${appLabel} navigation"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/navigate_service" />
+        </service>
+
+        <!-- Notification access: steering the playing app (the playback-position dial), and the
+             newest notification, read or cleared only when a notification gesture is made. -->
+        <service
+            android:name=".MediaAccess"
+            android:exported="true"
+            android:label="${appLabel} media and notifications"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".BandPresenceService"
+            android:exported="true"
+            android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE">
+            <intent-filter>
+                <action android:name="android.companion.CompanionDeviceService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

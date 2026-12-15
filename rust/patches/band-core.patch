@@ -1,0 +1,145 @@
+diff --git a/src/controls/mod.rs b/src/controls/mod.rs
+index 28727dab7c43ed53b2c8687824f4a791d21301c5..67145e7d8754f85197f4362db663a0a31e947b8f 100644
+--- a/src/controls/mod.rs
++++ b/src/controls/mod.rs
+@@ -396,6 +396,18 @@ impl<A: Clone> Controls<A> {
+         &self.profiles
+     }
+ 
++    /// A recognized, still-held stepping pinch with fresh motion. Counts are relative to press.
++    pub fn stepping_pinch(&self, now: f64) -> Option<(&A, Option<Palm>, f64, i64)> {
++        if !self.live || !self.enabled || self.practice || self.writing || self.session.is_some() || self.drag_teaching { return None; }
++        let p = self.pinch.as_ref()?;
++        let State::Decided(class) = p.state() else { return None; };
++        let s = self.pinch_steps.as_ref()?;
++        let (_, last) = self.last_motion?;
++        if s.class != class || s.practiced || last < p.pressed_at() || now - last >= MOTION_LOST || now - p.pressed_at() >= PINCH_MAX_AGE { return None; }
++        let dial = self.pinch_dial(class)?;
++        Some((&dial.up, self.options.palm.as_ref().map(|_| p.palm()), p.pressed_at(), i64::from(s.up) - i64::from(s.down)))
++    }
++
+     /// The active profile's index.
+     pub fn active(&self) -> usize {
+         self.profiles.active(self.foreground.as_deref())
+@@ -1416,7 +1428,15 @@ impl<A: Clone> Controls<A> {
+         if !self.moves_do_something(finger, palm) {
+             return Vec::new();
+         }
+-        let step = self.pinch.as_mut().expect("checked").feed(rate, dt, now, &self.prototypes);
++        let threshold = f64::from(self.active_profile().finger(finger).slider_start_degrees);
++        let step = if threshold < pinch::DECIDE_AT && self.hand_confirmed
++            && !self.practice && !self.writing && self.pinch.as_ref().is_some_and(|p| p.state() == State::Undecided) {
++            let sliders = Drag::ALL.map(|d| matches!(self.drag_use(finger, d, palm), DragUse::Slider(_)));
++            self.pinch.as_mut().expect("checked").feed_with_slider_start(rate, dt, now, &self.prototypes,
++                threshold, |d| Drag::ALL.iter().position(|v| *v == d).is_some_and(|i| sliders[i]))
++        } else {
++            self.pinch.as_mut().expect("checked").feed(rate, dt, now, &self.prototypes)
++        };
+         match step {
+             Step::None => Vec::new(),
+             Step::Decided { class, amount } => self.decided(finger, palm, class, amount, now),
+diff --git a/src/controls/pinch.rs b/src/controls/pinch.rs
+index 870c82ac50eac9606e6dde9cc3f40c4aa03427ba..d4f9841d7ac48ae6fba965c2debd0cd52c98e2a1 100644
+--- a/src/controls/pinch.rs
++++ b/src/controls/pinch.rs
+@@ -428,6 +428,13 @@ impl Pinch {
+     /// One gyro sample: `rate` in °/s in the band's frame, `dt` seconds, at `now`. A sample
+     /// with a bad `dt` (see [`MAX_DT`]) or a non-finite rate is ignored.
+     pub fn feed(&mut self, rate: [f64; 3], dt: f64, now: f64, prototypes: &Prototypes) -> Step {
++        self.feed_with_slider_start(rate, dt, now, prototypes, DECIDE_AT, |_| false)
++    }
++
++    pub fn feed_with_slider_start(
++        &mut self, rate: [f64; 3], dt: f64, now: f64, prototypes: &Prototypes,
++        slider_start: f64, is_slider: impl Fn(Drag) -> bool,
++    ) -> Step {
+         let Some(delta) = self.add(rate, dt) else { return Step::None };
+         match self.state {
+             State::Done => Step::None,
+@@ -438,11 +445,14 @@ impl Pinch {
+             },
+             State::Decided(Class::Unknown) => Step::None,
+             State::Undecided => {
+-                if !self.may_decide(now) {
++                let distance = norm(self.moved);
++                if !(now - self.pressed_at >= DECIDE_AFTER && distance >= slider_start) {
+                     return Step::None;
+                 }
+-                let distance = norm(self.moved);
+                 let (class, margin) = prototypes.classify(self.moved);
++                if distance < DECIDE_AT && !matches!(class, Class::Drag(drag) if is_slider(drag)) {
++                    return Step::None;
++                }
+                 if !(margin >= MARGIN || distance >= DECIDE_LATE) {
+                     return Step::None;
+                 }
+@@ -636,6 +646,24 @@ mod tests {
+         assert!(norm(pinch.moved()) > DECIDE_LATE);
+     }
+ 
++    #[test]
++    fn lower_threshold_only_applies_to_bound_sliders_and_keeps_tap_guard() {
++        let p = Prototypes::right_hand();
++        let direction = Drag::Right;
++        let rate = p.drags.unwrap()[1].unwrap().map(|v| v * 30.0);
++        assert_eq!(p.classify(rate.map(|x| x / 30.0)).0, Class::Drag(direction));
++        let mut slider = Pinch::new(Finger::Index, 0.0, 0.0, Palm::Down);
++        let mut ordinary = slider.clone();
++        for i in 1..=19 {
++            let now = f64::from(i)*0.01;
++            assert!(matches!(slider.feed_with_slider_start(rate,0.01,now,&p,5.0,|d| d == direction), Step::None));
++            assert!(matches!(ordinary.feed_with_slider_start(rate,0.01,now,&p,5.0,|_| false), Step::None));
++        }
++        assert!(matches!(slider.feed_with_slider_start(rate,0.01,0.20,&p,5.0,|d| d == direction),
++            Step::Decided { class: Class::Drag(Drag::Right), amount } if amount > 5.0));
++        assert!(matches!(ordinary.feed_with_slider_start(rate,0.01,0.20,&p,5.0,|_| false), Step::None));
++    }
++
+     #[test]
+     fn a_pinch_decides_once_after_the_tap_time_and_15_degrees() {
+         let p = Prototypes::right_hand();
+diff --git a/src/controls/profiles.rs b/src/controls/profiles.rs
+index bffaef58438eb46f0b512ce6a52fe7b205b964e5..5e8417c2e802bc8c0dfc88e43647aad9c37429ff 100644
+--- a/src/controls/profiles.rs
++++ b/src/controls/profiles.rs
+@@ -274,11 +274,12 @@ pub struct FingerSetup<A> {
+     /// The turn. `None`: nothing.
+     pub dial: Option<Dial<A>>,
+     pub drags: DragMode<A>,
++    pub slider_start_degrees: u8,
+ }
+ 
+ impl<A> Default for FingerSetup<A> {
+     fn default() -> Self {
+-        Self { dial: None, drags: DragMode::Gestures }
++        Self { dial: None, drags: DragMode::Gestures, slider_start_degrees: 15 }
+     }
+ }
+ 
+diff --git a/src/proto.rs b/src/proto.rs
+index 2549795cccac2b4055e8f7a2dc807b10c3ab88ae..8c858d497a5211cb5aa310c3b723453858c22565 100644
+--- a/src/proto.rs
++++ b/src/proto.rs
+@@ -171,13 +171,16 @@ impl ProtoFields {
+                     Value::Bytes(bytes) if !bytes.is_empty() && bytes.iter().all(|b| (0x20..0x7f).contains(b)) => {
+                         format!("{:?}", String::from_utf8_lossy(bytes))
+                     }
+-                    Value::Bytes(bytes) if depth < DESCRIBE_DEPTH && !bytes.is_empty() && let Ok(inner) = Self::parse(bytes) => {
+-                        format!("{{{}}}", inner.describe_nested(depth + 1))
+-                    }
+                     Value::Bytes(bytes) => {
+-                        let head: String = bytes.iter().take(DESCRIBE_BYTES).map(|b| format!("{b:02x}")).collect();
+-                        let more = if bytes.len() > DESCRIBE_BYTES { "…" } else { "" };
+-                        format!("[{}B {head}{more}]", bytes.len())
++                        if depth < DESCRIBE_DEPTH && !bytes.is_empty()
++                            && let Ok(inner) = Self::parse(bytes)
++                        {
++                            format!("{{{}}}", inner.describe_nested(depth + 1))
++                        } else {
++                            let head: String = bytes.iter().take(DESCRIBE_BYTES).map(|b| format!("{b:02x}")).collect();
++                            let more = if bytes.len() > DESCRIBE_BYTES { "…" } else { "" };
++                            format!("[{}B {head}{more}]", bytes.len())
++                        }
+                     }
+                     Value::Fixed(bytes) if bytes.len() == 4 => {
+                         let raw = [bytes[0], bytes[1], bytes[2], bytes[3]];
